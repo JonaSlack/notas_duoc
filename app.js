@@ -151,12 +151,48 @@ function calc(c) {
             ? (4 - pres * 0.6) / 0.4
             : NaN;
 
+    /*
+        Nota final real (si ya hay nota de examen):
+        presentación 60% + examen 40%
+    */
+
+    const exam = +c.exam;
+
+    const hasExam =
+        exam >= 1 &&
+        exam <= 7;
+
+    const final =
+        complete && hasExam
+            ? pres * 0.6 + exam * 0.4
+            : NaN;
+
     return {
         weight,
         pres,
         complete,
-        needed
+        needed,
+        exam,
+        hasExam,
+        final
     };
+}
+
+
+/* =========================================================
+   PROMEDIO GENERAL DEL ESTUDIANTE
+   (promedio simple de las notas finales de cada ramo)
+========================================================= */
+
+function generalAverage(s) {
+
+    const finals = s.courses
+        .map(c => calc(c).final)
+        .filter(Number.isFinite);
+
+    return finals.length
+        ? finals.reduce((a, b) => a + b, 0) / finals.length
+        : NaN;
 }
 
 
@@ -260,6 +296,14 @@ function renderCourses() {
 
     const s = student();
 
+    const g = generalAverage(s);
+
+    $('#generalAvg').innerHTML =
+        `Promedio general: <b>${fmt(g)}</b>` +
+        (Number.isFinite(g)
+            ? ''
+            : ' <small>(se calcula con los ramos que tienen nota de examen)</small>');
+
     $('#courseGrid').innerHTML =
         s.courses.length
             ? s.courses.map(c => {
@@ -339,6 +383,22 @@ function renderCourses() {
 
                             </div>
 
+                            <div class="stat">
+
+                                <small>
+                                    Promedio asignatura
+                                </small>
+
+                                <b>
+                                    ${
+                                        Number.isFinite(x.final)
+                                            ? fmt(x.final)
+                                            : '—'
+                                    }
+                                </b>
+
+                            </div>
+
                         </div>
 
                         ${
@@ -396,6 +456,8 @@ function renderCourses() {
 function renderDetail(c) {
 
     $('#courseName').textContent = c.name;
+
+    $('#examGrade').value = c.exam ?? '';
 
     /*
         IMPORTANTE:
@@ -756,8 +818,26 @@ function updateResults(c) {
 
 function simulate(c, x) {
 
+    /*
+        Si ya hay nota real de examen, se usa esa
+        y el slider queda bloqueado.
+    */
+
     const ex =
-        +$('#examSlider').value;
+        x.hasExam
+            ? x.exam
+            : +$('#examSlider').value;
+
+    $('#examSlider').disabled = x.hasExam;
+
+    if (x.hasExam) {
+        $('#examSlider').value = x.exam;
+    }
+
+    $('#finalLabel').textContent =
+        x.hasExam
+            ? 'Nota final'
+            : 'Nota final proyectada';
 
     $('#examValue').textContent =
         fmt(ex);
@@ -836,6 +916,24 @@ $('#examSlider').oninput = () => {
 
 
 /* =========================================================
+   NOTA REAL DEL EXAMEN
+========================================================= */
+
+$('#examGrade').oninput = event => {
+
+    const c = course();
+
+    if (!c) return;
+
+    c.exam = event.target.value;
+
+    updateResults(c);
+
+    save();
+};
+
+
+/* =========================================================
    AGREGAR ESTUDIANTE
 ========================================================= */
 
@@ -885,6 +983,8 @@ $('#addCourse').onclick = () => {
                 id: uid(),
 
                 name,
+
+                exam: '',
 
                 evals: [
 
