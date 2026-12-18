@@ -283,6 +283,10 @@ function render() {
     );
 
     if (c) {
+        $('#semesterCard').classList.add('hidden');
+    }
+
+    if (c) {
         renderDetail(c);
     }
 }
@@ -296,13 +300,35 @@ function renderCourses() {
 
     const s = student();
 
+    /* ---------- promedio final del semestre ---------- */
+
     const g = generalAverage(s);
 
-    $('#generalAvg').innerHTML =
-        `Promedio general: <b>${fmt(g)}</b>` +
-        (Number.isFinite(g)
-            ? ''
-            : ' <small>(se calcula con los ramos que tienen nota de examen)</small>');
+    const withFinal = s.courses.filter(
+        c => Number.isFinite(calc(c).final)
+    ).length;
+
+    $('#semesterCard').classList.toggle(
+        'hidden',
+        !s.courses.length
+    );
+
+    $('#generalAvg').textContent = fmt(g);
+
+    $('#generalMsg').textContent =
+        withFinal
+            ? `Promedio de ${withFinal} de ${s.courses.length} ramo${s.courses.length === 1 ? '' : 's'} con nota final (todos pesan lo mismo).`
+            : 'Ingresa y acepta la nota de examen de tus ramos para calcularlo.';
+
+    $('#generalStatus').textContent =
+        Number.isFinite(g)
+            ? (g >= 4 ? 'APROBADO' : 'REPROBADO')
+            : '';
+
+    $('#generalStatus').className =
+        Number.isFinite(g)
+            ? (g >= 4 ? 'good' : 'bad')
+            : '';
 
     $('#courseGrid').innerHTML =
         s.courses.length
@@ -386,7 +412,7 @@ function renderCourses() {
                             <div class="stat">
 
                                 <small>
-                                    Promedio asignatura
+                                    Promedio final
                                 </small>
 
                                 <b>
@@ -458,6 +484,8 @@ function renderDetail(c) {
     $('#courseName').textContent = c.name;
 
     $('#examGrade').value = c.exam ?? '';
+
+    showExamMsg(c);
 
     /*
         IMPORTANTE:
@@ -919,17 +947,68 @@ $('#examSlider').oninput = () => {
    NOTA REAL DEL EXAMEN
 ========================================================= */
 
-$('#examGrade').oninput = event => {
+function showExamMsg(c, justSaved = false) {
+
+    const x = calc(c);
+
+    const el = $('#examMsg');
+
+    if (!x.hasExam) {
+        el.textContent = 'Escribe la nota y presiona Aceptar.';
+        el.className = '';
+        return;
+    }
+
+    if (!x.complete) {
+        el.textContent =
+            `Examen guardado (${fmt(x.exam)}). Completa el 100% de las ponderaciones para calcular el promedio final.`;
+        el.className = 'warn';
+        return;
+    }
+
+    el.innerHTML =
+        `${justSaved ? '✓ Nota guardada. ' : ''}Promedio final del ramo: <b>${fmt(x.final)}</b>`;
+
+    el.className = x.final >= 4 ? 'good' : 'bad';
+}
+
+function acceptExam() {
 
     const c = course();
 
     if (!c) return;
 
-    c.exam = event.target.value;
+    const raw = $('#examGrade').value.trim().replace(',', '.');
+
+    if (raw === '') {
+        // campo vacío = quitar nota de examen
+        c.exam = '';
+    } else {
+        const v = +raw;
+
+        if (!Number.isFinite(v) || v < 1 || v > 7) {
+            $('#examMsg').textContent = 'La nota debe estar entre 1,0 y 7,0.';
+            $('#examMsg').className = 'bad';
+            return;
+        }
+
+        c.exam = String(Math.round(v * 10) / 10);
+    }
+
+    save();
 
     updateResults(c);
 
-    save();
+    showExamMsg(c, true);
+}
+
+$('#acceptExam').onclick = acceptExam;
+
+$('#examGrade').onkeydown = event => {
+    if (event.key === 'Enter') {
+        event.preventDefault();
+        acceptExam();
+    }
 };
 
 
